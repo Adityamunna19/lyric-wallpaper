@@ -9,6 +9,7 @@ let mode = 'secondary'; // 'secondary' | 'all' | 'primary'
 const wins = new Map(); // display id -> BrowserWindow
 let tray;
 let currentTrack = null, lastTick = null, trackKey = '';
+let trackChangedAt = 0, staleUntil = 0, hadTrack = false;
 
 function loadMode() {
   try { mode = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).mode || mode; } catch (e) {}
@@ -32,11 +33,11 @@ function createWallpaper(d) {
     type: 'desktop',            // macOS: sits at desktop level, behind windows and icons
     frame: false, hasShadow: false, focusable: false, show: false,
     backgroundColor: '#05030a',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
   w.setIgnoreMouseEvents(true);
   w.setVisibleOnAllWorkspaces(true);
-  w.loadFile(path.join(__dirname, 'renderer', 'index.html'), { search: 'wallpaper=1' });
+  w.loadFile(path.join(__dirname, 'renderer', 'index.html'), { search: 'wallpaper=1' + (process.env.LW_DEBUG ? '&debug=1' : '') });
   w.once('ready-to-show', () => w.show());
   w.webContents.on('did-finish-load', () => {
     if (currentTrack) w.webContents.send('np:track', currentTrack);
@@ -101,17 +102,32 @@ async function loadLyrics(tr) {
 
 function onNowPlaying(s) {
   if (!s || typeof s.title !== 'string') return;
-  lastTick = { position: Number(s.position) || 0, playing: !!s.playing,
-    duration: isFinite(s.duration) ? Number(s.duration) : 0 };
   const key = s.title + '|' + s.artist;
-  if (key !== trackKey) {
+  const isNew = key !== trackKey;
+  if (isNew) { trackChangedAt = Date.now(); staleUntil = hadTrack ? trackChangedAt + 3000 : 0; }
+  // Right after a song change (autoplay), the player can still report the previous
+  // song's position and length for a moment. Ignore those and count from zero instead.
+  const stale = Date.now() < staleUntil && Number(s.position) > 10;
+  if (!stale && Number(s.position) <= 10) staleUntil = 0; // real data has arrived
+  lastTick = {
+    position: stale ? (Date.now() - trackChangedAt) / 1000 : Number(s.position) || 0,
+    playing: stale ? true : !!s.playing,
+    duration: stale ? 0 : (isFinite(s.duration) ? Number(s.duration) : 0)
+  };
+  if (isNew) {
     trackKey = key;
+    hadTrack = true;
     const tr = { title: s.title, artist: String(s.artist || ''), album: String(s.album || ''),
-      duration: isFinite(s.duration) ? s.duration : 0, art: null, lyrics: null };
+      duration: lastTick.duration, art: null, lyrics: null };
     currentTrack = tr;
     broadcast('np:track', tr);
     loadArt(s.artwork).then(a => { if (currentTrack === tr && a) { tr.art = a; broadcast('np:track', tr); } });
-    loadLyrics(tr).then(l => { if (currentTrack === tr) { tr.lyrics = l; broadcast('np:track', tr); } });
+    // Wait a moment so the lyrics lookup uses the new song's real length.
+    setTimeout(() => {
+      if (currentTrack !== tr) return;
+      if (lastTick && lastTick.duration > 0) tr.duration = lastTick.duration;
+      loadLyrics(tr).then(l => { if (currentTrack === tr) { tr.lyrics = l; broadcast('np:track', tr); } });
+    }, 1500);
   }
   broadcast('np:tick', lastTick);
 }
