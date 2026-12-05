@@ -36,6 +36,7 @@ jobs:
           '{"mode":"all","source":"auto","show":true,"theme":"neon"}' | Set-Content (Join-Path $cfg 'settings.json')
 
           $env:ELECTRON_ENABLE_LOGGING = '1'
+          $env:ELECTRON_ENABLE_STACK_DUMPING = '1'
           $p = Start-Process -FilePath 'node_modules\electron\dist\electron.exe' -ArgumentList '.' `
                -RedirectStandardOutput app-out.log -RedirectStandardError app-err.log -PassThru
           Start-Sleep -Seconds 20
@@ -56,7 +57,7 @@ jobs:
           if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Write-Host 'Starting Explorer'; Start-Process explorer.exe }
           Start-Sleep -Seconds 15
           Write-Host "Explorer after: $((Get-Process explorer -ErrorAction SilentlyContinue).Id) Progman: $([Ci]::FindWindow('Progman', $null))"
-          Write-Host "Wallpaper windows alive: $((Get-Process electron -ErrorAction SilentlyContinue).Count) electron processes"
+          Write-Host "Electron processes after: $((Get-Process electron -ErrorAction SilentlyContinue).Count); app exited: $($p.HasExited) code: $($p.ExitCode)"
           $reattached = ((Get-Content app-out.log) -match '\[win\] desktop: attached').Count -ge 2
           if ($reattached) { Write-Host 'Wallpaper came back after Explorer restarted.' }
           else { Write-Host '::warning::The wallpaper did not re-attach after Explorer restarted.' }
