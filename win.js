@@ -26,37 +26,36 @@ $mgr = Await ($M::RequestAsync()) $M
 
 // Prints one JSON line per second: every media session with its song and position.
 // Also a watchdog: when Explorer restarts, Windows destroys the wallpaper windows that live in
-// its desktop layer, which crashes Electron. If the app dies and the desktop window has been
-// replaced, this starts the app again (a normal quit stops this helper first).
+// its desktop layer, which crashes Electron. If the app dies and a new Explorer has started,
+// this starts the app again (a normal quit stops this helper first).
 const WATCH = (relaunch) => PRELUDE + String.raw`
 $appPid = ${relaunch.pid}
 $exe = ${psQuote(relaunch.exe)}
 $appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
-Add-Type 'using System; using System.Runtime.InteropServices; public static class LwShell { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); }'
-function Progman { [LwShell]::FindWindow('Progman', $null).ToInt64() }
 function Note($m) { try { Add-Content -Path (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -Value ((Get-Date -Format s) + ' ' + $m) } catch {} }
-$desk = Progman
-Note "helper started, app $appPid, desktop $desk"
+function Shells { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) }
+$shells = Shells
+Note "helper started, app $appPid, explorer $($shells -join ',')"
 while ($true) {
   if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) {
-    Note "app ended, desktop was $desk"
+    Note 'app ended, waiting to see if Explorer restarted'
     for ($i = 0; $i -lt 60; $i++) {
-      $now = Progman
-      if ($now -ne 0 -and $now -ne $desk) {
-        Note "desktop replaced ($now), starting the app again"
+      $new = @(Shells | Where-Object { $shells -notcontains $_ })
+      if ($new.Count) {
+        Note "Explorer restarted ($($new -join ',')), starting the app again"
         Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
       Start-Sleep -Seconds 1
     }
     Note 'helper done'
     exit
   }
-  $now = Progman
-  if ($now -ne 0) { $desk = $now }
+  $now = Shells
+  if ($now.Count) { $shells = $now }
   $out = @()
   try {
     foreach ($s in $mgr.GetSessions()) {
       try {
-        $p = Await ($s.TryGetMediaPropertiesAsync()) $P
+        $props = Await ($s.TryGetMediaPropertiesAsync()) $P
         $tl = $s.GetTimelineProperties()
         $playing = $s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing'
         $pos = $tl.Position.TotalSeconds
@@ -64,8 +63,8 @@ while ($true) {
         # Apps only report the position now and then; add the time since that report.
         if ($playing -and $tl.LastUpdatedTime.Year -gt 2000) { $pos += ([DateTimeOffset]::Now - $tl.LastUpdatedTime).TotalSeconds }
         if ($dur -gt 0 -and $pos -gt $dur) { $pos = $dur }
-        $out += [pscustomobject]@{ app = $s.SourceAppUserModelId; title = $p.Title; artist = $p.Artist;
-          album = $p.AlbumTitle; position = $pos; duration = $dur; playing = $playing }
+        $out += [pscustomobject]@{ app = $s.SourceAppUserModelId; title = $props.Title; artist = $props.Artist;
+          album = $props.AlbumTitle; position = $pos; duration = $dur; playing = $playing }
       } catch {}
     }
   } catch {}
@@ -130,7 +129,8 @@ const lastApp = {}; // kind -> app id, for play / pause / skip
 function watchMedia(onUpdate, relaunch) {
   let buf = '', p, stopped = false;
   const start = () => {
-    p = spawn('powershell.exe', psArgs(WATCH(relaunch)), { windowsHide: true });
+    // detached: keep running if the app crashes, so it can start the app again
+    p = spawn('powershell.exe', psArgs(WATCH(relaunch)), { windowsHide: true, detached: true });
     let first = true;
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', d => {
