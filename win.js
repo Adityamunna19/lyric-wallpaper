@@ -50,27 +50,23 @@ while ($true) {
 `;
 
 // Watchdog. When Explorer restarts, Windows destroys the wallpaper windows that live in its
-// desktop layer, and Electron crashes. This small process waits for the app to end; if a new
-// Explorer has started by then, it starts the app again. It is started through WMI so it is not
+// desktop layer, and Electron crashes. This small process waits for the app to end; if Explorer
+// has just (re)started, it starts the app again. It is started through WMI so it is not
 // ended together with the app, and the app stops it on a normal quit.
 const WATCHDOG = (relaunch) => String.raw`
 $appPid = ${relaunch.pid}
 $exe = ${psQuote(relaunch.exe)}
 $appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
 function Note($m) { try { Add-Content -Path (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -Value ((Get-Date -Format s) + ' ' + $m) } catch {} }
-function Shells { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) }
-$shells = Shells
-Note "watchdog started, app $appPid, explorer $($shells -join ',')"
-while (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {
-  $now = Shells
-  if ($now.Count) { $shells = $now }
-  Start-Sleep -Seconds 1
-}
+# An Explorer that started in the last minute means Explorer restarted.
+function NewShell { @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt (Get-Date).AddSeconds(-60) }) }
+Note "watchdog started, app $appPid"
+while (Get-Process -Id $appPid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 1 }
 Note 'app ended, waiting to see if Explorer restarted'
-for ($i = 0; $i -lt 60; $i++) {
-  $new = @(Shells | Where-Object { $shells -notcontains $_ })
+for ($i = 0; $i -lt 30; $i++) {
+  $new = NewShell
   if ($new.Count) {
-    Note "Explorer restarted ($($new -join ',')), starting the app again"
+    Note "Explorer restarted ($($new.Id -join ',')), starting the app again"
     Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
   Start-Sleep -Seconds 1
 }
