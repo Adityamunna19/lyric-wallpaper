@@ -1,8 +1,9 @@
 # Lyric Wallpaper
 
-A live desktop wallpaper for macOS that shows the song playing in YouTube Music,
-with its album colors and time-synced lyrics, on your secondary monitor, your
-laptop screen, or both.
+A live desktop wallpaper for macOS that shows the song you are playing, with its album
+colors and time-synced lyrics, on your secondary monitor, your laptop screen, or both.
+Works with the Apple Music and Spotify apps, and with YouTube Music and other web players
+in your browser.
 
 On Android? See [Lyric Wallpaper for Android](https://github.com/Adityamunna19/lyric-wallpaper-android),
 a live wallpaper and full-screen lyrics view that works with any music app.
@@ -14,17 +15,36 @@ a live wallpaper and full-screen lyrics view that works with any music app.
 
 - True wallpaper: sits behind your windows and desktop icons, one window per monitor
 - Choose where it shows: secondary monitor only, all screens, or main screen only
-- Neon glow frame and blurred background, with colors taken from the album art
-- Lyrics shown two ways at once: a word network where the current word lights up,
-  and chat-bubble lines under the notch
+- Music from the **Apple Music** and **Spotify** desktop apps, or from **YouTube Music**,
+  Spotify Web, Apple Music Web, SoundCloud, Deezer and Tidal in a Chromium browser
+- **Auto** source: follows whatever is playing right now, or pin one source
 - Synced lyrics from [LRCLIB](https://lrclib.net), looked up automatically for each song
-- Follows play, pause, seek and skip in YouTube Music
+- Follows play, pause, seek and skip
+- **Settings window** with a live preview, now-playing card and play / pause / next / previous buttons
+- **Six themes**, plus your own custom look
+- Launch at login, and a switch to hide the wallpaper without quitting
+
+## Themes
+
+| Theme | Look |
+| --- | --- |
+| Neon Frame | Glow border, word network and chat bubbles (default) |
+| Amber Network | Warm constellation of words |
+| Glass Bubbles | Chat-style lyric bubbles |
+| Focus | One big line at a time |
+| Aurora | Soft color wash, minimal |
+| Mono | Black, white, typewriter |
+
+Under **Customize** you can change any of them: lyric style (word network, chat bubbles,
+both, or focus), album colors or your own two accent colors, font, background blur,
+album art background, glowing frame, clock, and the now-playing notch.
 
 ## Requirements
 
 - macOS
 - [Node.js](https://nodejs.org) (LTS)
-- A Chromium browser (Chrome, Arc, Brave or Edge) to play YouTube Music
+- One of: the Apple Music app, the Spotify app, or a Chromium browser (Chrome, Arc, Brave or Edge)
+  for web players
 
 ## Install and run
 
@@ -35,48 +55,73 @@ npm install
 npm start
 ```
 
-A ♪ icon appears in the menu bar. Until music plays, the wallpaper shows a demo song.
-Use the ♪ menu to choose which screens show it, and to quit.
+The settings window opens and a ♪ icon appears in the menu bar. Until music plays, the
+wallpaper shows a demo song. Close the settings window any time; the wallpaper keeps running.
 
-## Connect YouTube Music
+The ♪ menu (also on right-click of the Dock icon) lets you:
+
+- open settings
+- choose which screens show the wallpaper
+- pick the music source: Auto, YouTube Music, Apple Music or Spotify
+- show or hide the lyrics wallpaper
+- open a music app
+- turn launch at login on or off, and quit
+
+## Connect your music
+
+**Apple Music or Spotify app:** just play a song. The first time, macOS asks whether
+Lyric Wallpaper may control Music or Spotify. Click **OK**; that is how it reads the
+current song. If you clicked Don't Allow, turn it back on in System Settings > Privacy &
+Security > Automation.
+
+**YouTube Music and other web players:**
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click **Load unpacked** and select the `extension` folder.
-3. Open <https://music.youtube.com> and play a song (refresh the tab if it was already open).
+3. Open the player (for example <https://music.youtube.com>) and play a song. Refresh the tab
+   if it was already open.
 
 ## How it works
 
 ```
-YouTube Music tab -> browser extension -> http://127.0.0.1:8765 -> Electron app
-                                                                     |-> album art + LRCLIB lyrics
-                                                                     '-> one desktop-level window per monitor
+Apple Music / Spotify app --(AppleScript)-------------------.
+                                                             |-> Electron app
+Web player tab -> browser extension -> http://127.0.0.1:8765 -'     |-> album art + LRCLIB lyrics
+                                                                     |-> one desktop-level window per monitor
+                                                                     '-> settings window
 ```
 
-- `extension/` reads the track and playback position the page publishes to the OS
-  media controls and posts it to the app. It only talks to your own computer.
-- `main.js` receives it, fetches the album art and lyrics, and sends everything to
-  each wallpaper window.
-- `renderer/index.html` draws the wallpaper (plain HTML, CSS and canvas).
+- `extension/` reads the track and playback position the page publishes to the OS media
+  controls, posts it to the app, and carries out play / pause / skip when the app asks.
+  It only talks to your own computer.
+- `main.js` polls the Music and Spotify apps, receives the browser updates, picks the active
+  source, fetches album art and lyrics, and sends everything to each wallpaper window.
+  It also runs the menu bar icon, the settings and launch at login.
+- `renderer/index.html` draws the wallpaper (plain HTML, CSS and canvas),
+  `renderer/settings.html` is the settings window, and `renderer/themes.js` holds the themes.
+- Settings are saved in `settings.json` in the app's data folder
+  (`~/Library/Application Support/lyric-wallpaper`).
 
 ## Limitations
 
 - Lyrics are timed line by line. The word-by-word highlight is estimated within each line.
 - Not every song has synced lyrics on LRCLIB.
-- Works with YouTube Music in a browser tab. The desktop app is not supported yet.
+- The YouTube Music desktop app is not supported; use it in a browser tab.
 - macOS only for now.
 
 ## Roadmap
 
-- [ ] Launch at login
+- [x] Launch at login
+- [x] More visual styles
+- [x] Apple Music and Spotify support
 - [ ] Lyrics timing offset setting
 - [ ] Windows support
-- [ ] More visual styles
 
 ## Credits and notes
 
 - Lyrics are provided by LRCLIB and belong to their rights holders. This project does not
   store or redistribute lyrics.
-- Not affiliated with or endorsed by YouTube or Google.
+- Not affiliated with or endorsed by YouTube, Google, Apple or Spotify.
 - Inspired by desktop music-wallpaper videos seen on Instagram.
 
 ## License
