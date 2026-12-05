@@ -270,7 +270,16 @@ async function pollNative(kind) {
 
 let polling = false;
 function startPolling() {
-  if (IS_WIN) { win.watchMedia(update); return; }
+  if (IS_WIN) {
+    win.watchMedia(update, () => {
+      for (const [id, w] of wins) {
+        const d = screen.getAllDisplays().find(x => x.id === id);
+        if (d && !w.isDestroyed()) win.attachToDesktop(w, screen.dipToScreenRect(null, d.bounds));
+      }
+      sync();
+    });
+    return;
+  }
   setInterval(async () => {
     if (polling) return;
     polling = true;

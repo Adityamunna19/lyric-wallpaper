@@ -24,8 +24,10 @@ $P = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProper
 $mgr = Await ($M::RequestAsync()) $M
 `;
 
-// Prints one JSON line per second: every media session with its song and position.
+// Prints one JSON line per second: every media session with its song and position, plus the
+// desktop window's handle (it changes when Explorer restarts, so the wallpaper must re-attach).
 const WATCH = PRELUDE + String.raw`
+Add-Type 'using System; using System.Runtime.InteropServices; public static class LwShell { [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); }'
 while ($true) {
   $out = @()
   try {
@@ -44,7 +46,8 @@ while ($true) {
       } catch {}
     }
   } catch {}
-  [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($out)))
+  $pm = [LwShell]::FindWindow('Progman', $null).ToInt64()
+  [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 5 -InputObject ([pscustomobject]@{ progman = $pm; sessions = @($out) })))
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds 1000
 }
@@ -102,8 +105,8 @@ public static class LwDesk {
 const kindOf = app => /spotify/i.test(app) ? 'spotify' : /applemusic|itunes/i.test(app) ? 'music' : 'system';
 const lastApp = {}; // kind -> app id, for play / pause / skip
 
-function watchMedia(onUpdate) {
-  let buf = '', p;
+function watchMedia(onUpdate, onDesktopRestart) {
+  let buf = '', p, progman = 0;
   const start = () => {
     p = spawn('powershell.exe', psArgs(WATCH), { windowsHide: true });
     let first = true;
@@ -114,8 +117,16 @@ function watchMedia(onUpdate) {
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!line) continue;
-        let list;
-        try { list = JSON.parse(line); } catch (e) { continue; }
+        let msg;
+        try { msg = JSON.parse(line); } catch (e) { continue; }
+        if (msg.progman) {
+          if (progman && msg.progman !== progman) {
+            console.log('[win] desktop restarted, re-attaching wallpaper');
+            setTimeout(onDesktopRestart, 2000);
+          }
+          progman = msg.progman;
+        }
+        let list = msg.sessions || [];
         if (!Array.isArray(list)) list = [list];
         if (first) { first = false; console.log('[win] media helper running, sessions:', list.length); }
         const best = {};
