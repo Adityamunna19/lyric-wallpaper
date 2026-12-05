@@ -1,0 +1,83 @@
+# Builds and smoke-tests Lyric Wallpaper on a real Windows machine (GitHub-hosted).
+# Download the results from the run's page: Summary > Artifacts.
+#   windows-screenshot  - what the Windows desktop looked like with the app running
+#   windows-logs        - the app's console output
+#   Lyric-Wallpaper-win32-x64 / -arm64 - the packaged app (unzip and run "Lyric Wallpaper.exe")
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Smoke test (start the app, take a screenshot)
+        shell: pwsh
+        run: |
+          # Show the wallpaper on every screen (the runner has only one).
+          $cfg = Join-Path $env:APPDATA 'lyric-wallpaper'
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          '{"mode":"all","source":"auto","show":true,"theme":"neon"}' | Set-Content (Join-Path $cfg 'settings.json')
+
+          $env:ELECTRON_ENABLE_LOGGING = '1'
+          $p = Start-Process -FilePath 'node_modules\electron\dist\electron.exe' -ArgumentList '.' `
+               -RedirectStandardOutput app-out.log -RedirectStandardError app-err.log -PassThru
+          Start-Sleep -Seconds 20
+
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\screenshot.png")
+
+          $alive = -not $p.HasExited
+          Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host '--- stdout ---'; Get-Content app-out.log -ErrorAction SilentlyContinue
+          Write-Host '--- stderr ---'; Get-Content app-err.log -ErrorAction SilentlyContinue
+          if (-not $alive) { Write-Error "The app exited early (code $($p.ExitCode))."; exit 1 }
+          Write-Host 'The app was still running after 20 seconds.'
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: app-*.log
+          if-no-files-found: ignore
+
+      - name: Package for Windows (x64 and ARM64)
+        run: npx --yes @electron/packager . "Lyric Wallpaper" --platform=win32 --arch=x64,arm64 --out=out --asar --ignore="^/dist" --ignore="^/out" --ignore="^/\.github" --ignore="\.log$" --ignore="screenshot\.png"
+
+      - name: Upload x64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lyric-Wallpaper-win32-x64
+          path: out/Lyric Wallpaper-win32-x64
+
+      - name: Upload ARM64 build (for a Windows VM on Apple Silicon)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lyric-Wallpaper-win32-arm64
+          path: out/Lyric Wallpaper-win32-arm64
