@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = ch => cb => ipcRenderer.on(ch, (_e, v) => cb(v));
 contextBridge.exposeInMainWorld('bridge', {
+  platform: process.platform,
   onTrack: on('np:track'),
   onTick: on('np:tick'),
   onCfg: on('cfg'),

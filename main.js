@@ -1,14 +1,16 @@
-// Lyric Wallpaper - macOS first. One desktop-level window per chosen display.
+// Lyric Wallpaper - macOS and Windows. One desktop-level window per chosen display.
 const { app, BrowserWindow, Tray, Menu, screen, nativeImage, shell, ipcMain } = require('electron');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
+const IS_WIN = process.platform === 'win32';
+const win = IS_WIN ? require('./win') : null;
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let mode = 'secondary'; // 'secondary' | 'all' | 'primary'
-let sourcePref = 'auto'; // 'auto' | 'ytm' | 'music' | 'spotify'
+let sourcePref = 'auto'; // 'auto' | 'ytm' | 'music' | 'spotify' | 'system' (Windows: any other app)
 let show = true;         // false hides the wallpaper but keeps music playing normally
 let theme = 'neon', custom = null, settingsWin = null;
 const wins = new Map(); // display id -> BrowserWindow
@@ -41,14 +43,17 @@ function createWallpaper(d) {
   const w = new BrowserWindow({
     x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
     type: 'desktop',            // macOS: sits at desktop level, behind windows and icons
-    frame: false, hasShadow: false, focusable: false, show: false,
+    frame: false, hasShadow: false, focusable: false, show: false, skipTaskbar: true,
     backgroundColor: '#05030a',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
   w.setIgnoreMouseEvents(true);
   w.setVisibleOnAllWorkspaces(true);
   w.loadFile(path.join(__dirname, 'renderer', 'index.html'), { search: 'wallpaper=1' + (process.env.LW_DEBUG ? '&debug=1' : '') });
-  w.once('ready-to-show', () => w.show());
+  w.once('ready-to-show', () => {
+    w.show();
+    if (IS_WIN) win.attachToDesktop(w, screen.dipToScreenRect(null, d.bounds)); // behind the desktop icons
+  });
   w.webContents.on('did-finish-load', () => {
     w.webContents.send('cfg', { theme, custom });
     if (currentTrack) w.webContents.send('np:track', currentTrack);
@@ -64,7 +69,9 @@ function sync() {
   for (const [id, w] of wins) if (!ids.has(id)) { w.destroy(); wins.delete(id); }
   for (const d of targets) {
     const w = wins.get(d.id);
-    if (w) w.setBounds(d.bounds); else createWallpaper(d);
+    if (!w) createWallpaper(d);
+    else if (IS_WIN) win.attachToDesktop(w, screen.dipToScreenRect(null, d.bounds));
+    else w.setBounds(d.bounds);
   }
 }
 
@@ -172,6 +179,7 @@ function onNowPlaying(s) {
 }
 
 // ---- Sources: YouTube Music (browser extension), Apple Music app, Spotify app ----
+// (on Windows the apps are read from Windows' media controls, see win.js)
 const srcState = {}; // source -> { s, ts, since }
 
 function pickActive() {
@@ -258,6 +266,7 @@ async function pollNative(kind) {
 
 let polling = false;
 function startPolling() {
+  if (IS_WIN) { win.watchMedia(update); return; }
   setInterval(async () => {
     if (polling) return;
     polling = true;
@@ -301,10 +310,15 @@ function startServer() {
 // ---- Launch at login (macOS LaunchAgent; works for `npm start` and packaged builds) ----
 const agentPath = path.join(os.homedir(), 'Library', 'LaunchAgents', 'com.lyricwallpaper.app.plist');
 const xmlEsc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-function loginEnabled() { return fs.existsSync(agentPath); }
+const loginArgs = () => (app.isPackaged ? [] : [app.getAppPath()]).concat('--hidden');
+function loginEnabled() {
+  if (IS_WIN) return app.getLoginItemSettings({ path: process.execPath, args: loginArgs() }).openAtLogin;
+  return fs.existsSync(agentPath);
+}
 function setLogin(on) {
+  if (IS_WIN) { app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: loginArgs() }); return; }
   if (!on) { try { fs.unlinkSync(agentPath); } catch (e) {} return; }
-  const args = (app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()]).concat('--hidden');
+  const args = [process.execPath].concat(loginArgs());
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
     '<plist version="1.0"><dict>\n' +
@@ -341,7 +355,7 @@ const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveMode, 300);
 
 function status() {
   const now = Date.now(), o = {};
-  for (const k of ['ytm', 'music', 'spotify']) {
+  for (const k of ['ytm', 'music', 'spotify', 'system']) {
     const v = srcState[k];
     o[k] = v && now - v.ts < 3000 ? { live: true, playing: !!v.s.playing, title: v.s.title, artist: v.s.artist } : { live: false };
   }
@@ -358,7 +372,7 @@ function pushState() {
 function applySet(p) {
   if (p.theme !== undefined) theme = String(p.theme);
   if (p.custom !== undefined) custom = cleanCustom(p.custom);
-  if (['auto', 'ytm', 'music', 'spotify'].includes(p.source)) sourcePref = p.source;
+  if (['auto', 'ytm', 'music', 'spotify', 'system'].includes(p.source)) sourcePref = p.source;
   if (['secondary', 'all', 'primary'].includes(p.mode)) mode = p.mode;
   if (p.show !== undefined) show = !!p.show;
   if (p.login !== undefined) setLogin(!!p.login);
@@ -373,6 +387,7 @@ function applySet(p) {
 function control(cmd) {
   const src = pickActive() || (sourcePref !== 'auto' ? sourcePref : null);
   if (src === 'ytm') { pendingCmd = { c: cmd, ts: Date.now() }; return; }
+  if (IS_WIN) { if (src) win.control(src, cmd); return; }
   if (src === 'music' || src === 'spotify') {
     const id = src === 'music' ? 'com.apple.Music' : 'com.spotify.client';
     const verb = { playpause: 'playpause', next: 'next track', prev: 'previous track' }[cmd];
@@ -386,6 +401,7 @@ function openSettings() {
     width: 900, height: 860, title: 'Lyric Wallpaper', backgroundColor: '#0d0b12',
     webPreferences: { preload: path.join(__dirname, 'preload.js') }
   });
+  if (IS_WIN) settingsWin.removeMenu();
   settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
   settingsWin.on('closed', () => { settingsWin = null; });
 }
@@ -413,14 +429,15 @@ function buildMenu() {
       src('YouTube Music (browser)', 'ytm'),
       src('Apple Music', 'music'),
       src('Spotify', 'spotify')
-    ] },
+    ].concat(IS_WIN ? [src('Other apps (Windows media)', 'system')] : []) },
     { label: 'Show lyrics wallpaper', type: 'checkbox', checked: show,
       click: mi => { show = mi.checked; saveMode(); sync(); pushState(); } },
-    { label: 'Open music app', submenu: [
+    { label: 'Open music app', submenu: (IS_WIN ? [
+      { label: 'Spotify', click: () => shell.openExternal('spotify:') }
+    ] : [
       { label: 'Apple Music', click: () => execFile('open', ['-a', 'Music']) },
-      { label: 'Spotify', click: () => execFile('open', ['-a', 'Spotify']) },
-      { label: 'YouTube Music', click: () => shell.openExternal('https://music.youtube.com') }
-    ] },
+      { label: 'Spotify', click: () => execFile('open', ['-a', 'Spotify']) }
+    ]).concat({ label: 'YouTube Music', click: () => shell.openExternal('https://music.youtube.com') }) },
     { type: 'separator' },
     { label: 'Launch at login', type: 'checkbox', checked: loginEnabled(),
       click: mi => { setLogin(mi.checked); buildMenu(); } },
@@ -435,7 +452,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else app.whenReady().then(() => {
   loadMode();
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', IS_WIN ? 'trayWin.png' : 'trayTemplate.png'));
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
   if (icon.isEmpty()) tray.setTitle('♪');
   tray.setToolTip('Lyric Wallpaper');

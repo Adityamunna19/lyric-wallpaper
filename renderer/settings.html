@@ -144,12 +144,13 @@ F.bg.onchange=()=>setCfg({bg:F.bg.checked?'art':'dark'});
 ['frame','clock','notch'].forEach(k=>F[k].onchange=()=>setCfg({[k]:F[k].checked}));
 
 /* sources */
+const IS_WIN=!!(window.bridge&&bridge.platform==='win32');
 const SRC=[
   ['auto','Auto','Uses whichever app is playing'],
   ['ytm','Browser','YouTube Music, Spotify Web, Apple Music Web, SoundCloud (needs the browser extension)'],
-  ['music','Apple Music app','Reads the Music app on this Mac'],
-  ['spotify','Spotify app','Reads the Spotify app on this Mac']
-];
+  ['music','Apple Music app',IS_WIN?'Reads the Apple Music app on this PC':'Reads the Music app on this Mac'],
+  ['spotify','Spotify app',IS_WIN?'Reads the Spotify app on this PC':'Reads the Spotify app on this Mac']
+].concat(IS_WIN?[['system','Other apps','Anything in Windows media controls: browsers, VLC, Windows Media Player…']]:[]);
 function buildSources(){
   const box=$('#sources');box.innerHTML='';
   SRC.forEach(([id,name,desc])=>{
@@ -164,7 +165,7 @@ function buildSources(){
     row.append(r,sp,em);box.appendChild(row);
   });
 }
-const NAMES={ytm:'Browser',music:'Apple Music',spotify:'Spotify'};
+const NAMES={ytm:'Browser',music:'Apple Music',spotify:'Spotify',system:'Windows media'};
 function stText(k){
   const s=state.status||{};
   if(k==='auto')return s.active?'Using: '+NAMES[s.active]:'Waiting for music';
