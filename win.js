@@ -34,14 +34,20 @@ $exe = ${psQuote(relaunch.exe)}
 $appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
 Add-Type 'using System; using System.Runtime.InteropServices; public static class LwShell { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); }'
 function Progman { [LwShell]::FindWindow('Progman', $null).ToInt64() }
+function Note($m) { try { Add-Content -Path (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -Value ((Get-Date -Format s) + ' ' + $m) } catch {} }
 $desk = Progman
+Note "helper started, app $appPid, desktop $desk"
 while ($true) {
   if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) {
+    Note "app ended, desktop was $desk"
     for ($i = 0; $i -lt 60; $i++) {
       $now = Progman
-      if ($now -ne 0 -and $now -ne $desk) { Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
+      if ($now -ne 0 -and $now -ne $desk) {
+        Note "desktop replaced ($now), starting the app again"
+        Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
       Start-Sleep -Seconds 1
     }
+    Note 'helper done'
     exit
   }
   $now = Progman

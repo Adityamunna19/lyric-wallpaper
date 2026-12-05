@@ -63,6 +63,8 @@ jobs:
           $bmp.Save("$PWD\screenshot-after-explorer-restart.png")
 
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host '--- helper log ---'; Get-Content (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -ErrorAction SilentlyContinue
+          Write-Host "PowerShell helpers still running: $((Get-Process powershell -ErrorAction SilentlyContinue).Count)"
           Write-Host '--- stdout ---'; Get-Content app-out.log -ErrorAction SilentlyContinue
           Write-Host '--- stderr ---'; Get-Content app-err.log -ErrorAction SilentlyContinue
           if (-not $alive) { Write-Error "The app exited early (code $($p.ExitCode))."; exit 1 }
