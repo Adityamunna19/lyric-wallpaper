@@ -4,7 +4,8 @@ A live desktop wallpaper for macOS that shows the song playing in YouTube Music,
 with its album colors and time-synced lyrics, on your secondary monitor, your
 laptop screen, or both.
 
-<!-- Add a screenshot or GIF here: ![Lyric Wallpaper demo](docs/demo.gif) -->
+<img width="1900" height="1034" alt="image" src="https://github.com/user-attachments/assets/af8631ea-64e1-4828-8c7c-644d81b82f94" />
+
 
 ## Features
 
