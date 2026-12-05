@@ -219,13 +219,13 @@ function applyArt(){
 if(window.bridge){
   bridge.onTrack(tr=>{
     demo=false;
-    np=Object.assign(np,{title:tr.title,artist:tr.artist,duration:tr.duration||np.duration});
+    np=Object.assign(np,{title:tr.title,artist:tr.artist,duration:tr.duration||600});
     $('#ti').textContent=np.title;$('#ar').textContent=np.artist;
     setLyrics(tr.lyrics&&tr.lyrics.length?tr.lyrics:[{t:0,x:tr.lyrics?'no synced lyrics found for this song':'finding lyrics'}]);
     if(tr.art){const im=new Image();im.onload=()=>{artImg=im;applyArt()};im.src=tr.art}
     else{artImg=null;setTheme(themes[tk]?tk:'neon')}
   });
-  bridge.onTick(s=>{if(Math.abs(t-s.position)>.3)t=s.position;setPlaying(s.playing)});
+  bridge.onTick(s=>{if(s.duration>0)np.duration=s.duration;if(Math.abs(t-s.position)>.3)t=s.position;setPlaying(s.playing)});
 }
 build();resize();setTheme('neon');setNowPlaying({});clock();setInterval(clock,1000);
 requestAnimationFrame(tick);

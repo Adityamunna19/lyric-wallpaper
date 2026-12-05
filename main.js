@@ -101,7 +101,8 @@ async function loadLyrics(tr) {
 
 function onNowPlaying(s) {
   if (!s || typeof s.title !== 'string') return;
-  lastTick = { position: Number(s.position) || 0, playing: !!s.playing };
+  lastTick = { position: Number(s.position) || 0, playing: !!s.playing,
+    duration: isFinite(s.duration) ? Number(s.duration) : 0 };
   const key = s.title + '|' + s.artist;
   if (key !== trackKey) {
     trackKey = key;
