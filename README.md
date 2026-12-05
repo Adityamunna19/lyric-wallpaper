@@ -107,7 +107,9 @@ Web player tab -> extension -> http://127.0.0.1:8765 ---------'      |-> album a
   active source, fetches album art and lyrics, and sends everything to each wallpaper window.
   It also runs the menu bar icon, the settings and launch at login.
 - `win.js` is the Windows part: it reads Windows' media controls and places the wallpaper
-  windows behind the desktop icons, using the PowerShell built into Windows.
+  windows behind the desktop icons, using the PowerShell built into Windows. If Explorer
+  restarts (which takes the wallpaper down with it), a small watchdog starts the app again;
+  it notes what it did in `%TEMP%\lyric-wallpaper-helper.log`.
 - `renderer/index.html` draws the wallpaper (plain HTML, CSS and canvas),
   `renderer/settings.html` is the settings window, and `renderer/themes.js` holds the themes.
 - Settings are saved in `settings.json` in the app's data folder
