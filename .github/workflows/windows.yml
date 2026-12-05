@@ -64,7 +64,7 @@ jobs:
 
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host '--- helper log ---'; Get-Content (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -ErrorAction SilentlyContinue
-          Write-Host "PowerShell helpers still running: $((Get-Process powershell -ErrorAction SilentlyContinue).Count)"
+          Write-Host "PowerShell processes still running: $((Get-Process powershell -ErrorAction SilentlyContinue).Count)"
           Write-Host '--- stdout ---'; Get-Content app-out.log -ErrorAction SilentlyContinue
           Write-Host '--- stderr ---'; Get-Content app-err.log -ErrorAction SilentlyContinue
           if (-not $alive) { Write-Error "The app exited early (code $($p.ExitCode))."; exit 1 }
@@ -72,6 +72,7 @@ jobs:
 
           $log = Get-Content app-out.log -Raw -ErrorAction SilentlyContinue
           if ($log -notmatch '\[win\] media helper running') { Write-Error 'The Windows media reader did not start.'; exit 1 }
+          if ($log -notmatch '\[win\] watchdog: running') { Write-Error 'The watchdog did not start.'; exit 1 }
           if ($log -notmatch '\[win\] desktop: attached') { Write-Error 'The wallpaper was not placed behind the desktop icons.'; exit 1 }
           Write-Host 'Media reader started and wallpaper attached to the desktop.'
           if (-not $cameBack) { exit 1 }

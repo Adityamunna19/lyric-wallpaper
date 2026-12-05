@@ -25,32 +25,8 @@ $mgr = Await ($M::RequestAsync()) $M
 `;
 
 // Prints one JSON line per second: every media session with its song and position.
-// Also a watchdog: when Explorer restarts, Windows destroys the wallpaper windows that live in
-// its desktop layer, which crashes Electron. If the app dies and a new Explorer has started,
-// this starts the app again (a normal quit stops this helper first).
-const WATCH = (relaunch) => PRELUDE + String.raw`
-$appPid = ${relaunch.pid}
-$exe = ${psQuote(relaunch.exe)}
-$appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
-function Note($m) { try { Add-Content -Path (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -Value ((Get-Date -Format s) + ' ' + $m) } catch {} }
-function Shells { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) }
-$shells = Shells
-Note "helper started, app $appPid, explorer $($shells -join ',')"
+const WATCH = PRELUDE + String.raw`
 while ($true) {
-  if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) {
-    Note 'app ended, waiting to see if Explorer restarted'
-    for ($i = 0; $i -lt 60; $i++) {
-      $new = @(Shells | Where-Object { $shells -notcontains $_ })
-      if ($new.Count) {
-        Note "Explorer restarted ($($new -join ',')), starting the app again"
-        Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
-      Start-Sleep -Seconds 1
-    }
-    Note 'helper done'
-    exit
-  }
-  $now = Shells
-  if ($now.Count) { $shells = $now }
   $out = @()
   try {
     foreach ($s in $mgr.GetSessions()) {
@@ -71,6 +47,34 @@ while ($true) {
   try { [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($out))); [Console]::Out.Flush() } catch {}
   Start-Sleep -Milliseconds 1000
 }
+`;
+
+// Watchdog. When Explorer restarts, Windows destroys the wallpaper windows that live in its
+// desktop layer, and Electron crashes. This small process waits for the app to end; if a new
+// Explorer has started by then, it starts the app again. It is started through WMI so it is not
+// ended together with the app, and the app stops it on a normal quit.
+const WATCHDOG = (relaunch) => String.raw`
+$appPid = ${relaunch.pid}
+$exe = ${psQuote(relaunch.exe)}
+$appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
+function Note($m) { try { Add-Content -Path (Join-Path $env:TEMP 'lyric-wallpaper-helper.log') -Value ((Get-Date -Format s) + ' ' + $m) } catch {} }
+function Shells { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }) }
+$shells = Shells
+Note "watchdog started, app $appPid, explorer $($shells -join ',')"
+while (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {
+  $now = Shells
+  if ($now.Count) { $shells = $now }
+  Start-Sleep -Seconds 1
+}
+Note 'app ended, waiting to see if Explorer restarted'
+for ($i = 0; $i -lt 60; $i++) {
+  $new = @(Shells | Where-Object { $shells -notcontains $_ })
+  if ($new.Count) {
+    Note "Explorer restarted ($($new -join ',')), starting the app again"
+    Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
+  Start-Sleep -Seconds 1
+}
+Note 'watchdog done'
 `;
 
 const CONTROL = (app, cmd) => PRELUDE + String.raw`
@@ -125,12 +129,10 @@ public static class LwDesk {
 const kindOf = app => /spotify/i.test(app) ? 'spotify' : /applemusic|itunes/i.test(app) ? 'music' : 'system';
 const lastApp = {}; // kind -> app id, for play / pause / skip
 
-// relaunch: { pid, exe, args } - how to start the app again after an Explorer restart.
-function watchMedia(onUpdate, relaunch) {
+function watchMedia(onUpdate) {
   let buf = '', p, stopped = false;
   const start = () => {
-    // detached: keep running if the app crashes, so it can start the app again
-    p = spawn('powershell.exe', psArgs(WATCH(relaunch)), { windowsHide: true, detached: true });
+    p = spawn('powershell.exe', psArgs(WATCH), { windowsHide: true });
     let first = true;
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', d => {
@@ -163,6 +165,23 @@ function watchMedia(onUpdate, relaunch) {
   return () => { stopped = true; if (p) p.kill(); };
 }
 
+// relaunch: { pid, exe, args } - how to start the app again. Returns a function that stops it.
+function startWatchdog(relaunch) {
+  const cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' +
+    Buffer.from(WATCHDOG(relaunch), 'utf16le').toString('base64');
+  const launcher = String.raw`
+$si = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psQuote(cmd)}; ProcessStartupInformation = $si }
+[Console]::Out.Write($r.ProcessId)
+`;
+  let pid = 0;
+  execFile('powershell.exe', psArgs(launcher), { windowsHide: true, timeout: 30000 }, (err, out) => {
+    pid = parseInt(out, 10) || 0;
+    console.log('[win] watchdog:', pid ? 'running' : 'failed to start ' + (err ? err.message : ''));
+  });
+  return () => { if (pid) try { process.kill(pid); } catch (e) {} };
+}
+
 function control(kind, cmd) {
   execFile('powershell.exe', psArgs(CONTROL(lastApp[kind], cmd)), { windowsHide: true, timeout: 15000 },
     err => { if (err) console.error('[win] control failed:', err.message); });
@@ -177,4 +196,4 @@ function attachToDesktop(win, rect) {
     (err, out) => console.log('[win] desktop:', err ? 'failed: ' + err.message : String(out).trim()));
 }
 
-module.exports = { watchMedia, control, attachToDesktop };
+module.exports = { watchMedia, startWatchdog, control, attachToDesktop };

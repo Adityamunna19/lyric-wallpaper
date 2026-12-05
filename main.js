@@ -267,7 +267,9 @@ async function pollNative(kind) {
 let polling = false, stopWinMedia = null;
 function startPolling() {
   if (IS_WIN) {
-    stopWinMedia = win.watchMedia(update, { pid: process.pid, exe: process.execPath, args: loginArgs() });
+    const stops = [win.watchMedia(update),
+      win.startWatchdog({ pid: process.pid, exe: process.execPath, args: loginArgs() })];
+    stopWinMedia = () => stops.forEach(f => f());
     return;
   }
   setInterval(async () => {
