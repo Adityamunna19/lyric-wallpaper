@@ -49,10 +49,14 @@ jobs:
           $alive = -not $p.HasExited
 
           # Restart Explorer: the wallpaper should come back behind the icons by itself.
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class Ci { [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); }'
+          Write-Host "Explorer before: $((Get-Process explorer -ErrorAction SilentlyContinue).Id) Progman: $([Ci]::FindWindow('Progman', $null))"
           Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 3
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Write-Host 'Starting Explorer'; Start-Process explorer.exe }
           Start-Sleep -Seconds 15
+          Write-Host "Explorer after: $((Get-Process explorer -ErrorAction SilentlyContinue).Id) Progman: $([Ci]::FindWindow('Progman', $null))"
+          Write-Host "Wallpaper windows alive: $((Get-Process electron -ErrorAction SilentlyContinue).Count) electron processes"
           $reattached = ((Get-Content app-out.log) -match '\[win\] desktop: attached').Count -ge 2
           if ($reattached) { Write-Host 'Wallpaper came back after Explorer restarted.' }
           else { Write-Host '::warning::The wallpaper did not re-attach after Explorer restarted.' }
