@@ -24,11 +24,28 @@ $P = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProper
 $mgr = Await ($M::RequestAsync()) $M
 `;
 
-// Prints one JSON line per second: every media session with its song and position, plus the
-// desktop window's handle (it changes when Explorer restarts, so the wallpaper must re-attach).
-const WATCH = PRELUDE + String.raw`
-Add-Type 'using System; using System.Runtime.InteropServices; public static class LwShell { [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); }'
+// Prints one JSON line per second: every media session with its song and position.
+// Also a watchdog: when Explorer restarts, Windows destroys the wallpaper windows that live in
+// its desktop layer, which crashes Electron. If the app dies and the desktop window has been
+// replaced, this starts the app again (a normal quit stops this helper first).
+const WATCH = (relaunch) => PRELUDE + String.raw`
+$appPid = ${relaunch.pid}
+$exe = ${psQuote(relaunch.exe)}
+$appArgs = (@(${relaunch.args.map(psQuote).join(', ')}) | ForEach-Object { '"' + $_ + '"' }) -join ' '
+Add-Type 'using System; using System.Runtime.InteropServices; public static class LwShell { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); }'
+function Progman { [LwShell]::FindWindow('Progman', $null).ToInt64() }
+$desk = Progman
 while ($true) {
+  if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) {
+    for ($i = 0; $i -lt 60; $i++) {
+      $now = Progman
+      if ($now -ne 0 -and $now -ne $desk) { Start-Sleep -Seconds 3; Start-Process -FilePath $exe -ArgumentList $appArgs; break }
+      Start-Sleep -Seconds 1
+    }
+    exit
+  }
+  $now = Progman
+  if ($now -ne 0) { $desk = $now }
   $out = @()
   try {
     foreach ($s in $mgr.GetSessions()) {
@@ -46,9 +63,7 @@ while ($true) {
       } catch {}
     }
   } catch {}
-  $pm = [LwShell]::FindWindow('Progman', $null).ToInt64()
-  [Console]::Out.WriteLine((ConvertTo-Json -Compress -Depth 5 -InputObject ([pscustomobject]@{ progman = $pm; sessions = @($out) })))
-  [Console]::Out.Flush()
+  try { [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($out))); [Console]::Out.Flush() } catch {}
   Start-Sleep -Milliseconds 1000
 }
 `;
@@ -105,10 +120,11 @@ public static class LwDesk {
 const kindOf = app => /spotify/i.test(app) ? 'spotify' : /applemusic|itunes/i.test(app) ? 'music' : 'system';
 const lastApp = {}; // kind -> app id, for play / pause / skip
 
-function watchMedia(onUpdate, onDesktopRestart) {
-  let buf = '', p, progman = 0;
+// relaunch: { pid, exe, args } - how to start the app again after an Explorer restart.
+function watchMedia(onUpdate, relaunch) {
+  let buf = '', p, stopped = false;
   const start = () => {
-    p = spawn('powershell.exe', psArgs(WATCH), { windowsHide: true });
+    p = spawn('powershell.exe', psArgs(WATCH(relaunch)), { windowsHide: true });
     let first = true;
     p.stdout.setEncoding('utf8');
     p.stdout.on('data', d => {
@@ -117,16 +133,8 @@ function watchMedia(onUpdate, onDesktopRestart) {
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!line) continue;
-        let msg;
-        try { msg = JSON.parse(line); } catch (e) { continue; }
-        if (msg.progman) {
-          if (progman && msg.progman !== progman) {
-            console.log('[win] desktop restarted, re-attaching wallpaper');
-            setTimeout(onDesktopRestart, 2000);
-          }
-          progman = msg.progman;
-        }
-        let list = msg.sessions || [];
+        let list;
+        try { list = JSON.parse(line); } catch (e) { continue; }
         if (!Array.isArray(list)) list = [list];
         if (first) { first = false; console.log('[win] media helper running, sessions:', list.length); }
         const best = {};
@@ -139,10 +147,14 @@ function watchMedia(onUpdate, onDesktopRestart) {
       }
     });
     p.stderr.on('data', d => console.error('[win] media helper:', String(d).trim()));
-    p.on('exit', code => { console.error('[win] media helper exited (' + code + '), restarting'); setTimeout(start, 5000); });
+    p.on('exit', code => {
+      if (stopped) return;
+      console.error('[win] media helper exited (' + code + '), restarting');
+      setTimeout(start, 5000);
+    });
   };
   start();
-  return () => { if (p) { p.removeAllListeners('exit'); p.kill(); } };
+  return () => { stopped = true; if (p) p.kill(); };
 }
 
 function control(kind, cmd) {

@@ -36,8 +36,7 @@ jobs:
           '{"mode":"all","source":"auto","show":true,"theme":"neon"}' | Set-Content (Join-Path $cfg 'settings.json')
 
           $env:ELECTRON_ENABLE_LOGGING = '1'
-          $env:ELECTRON_ENABLE_STACK_DUMPING = '1'
-          $p = Start-Process -FilePath 'node_modules\electron\dist\electron.exe' -ArgumentList '.' `
+                    $p = Start-Process -FilePath 'node_modules\electron\dist\electron.exe' -ArgumentList '.' `
                -RedirectStandardOutput app-out.log -RedirectStandardError app-err.log -PassThru
           Start-Sleep -Seconds 20
 
@@ -49,18 +48,19 @@ jobs:
 
           $alive = -not $p.HasExited
 
-          # Restart Explorer: the wallpaper should come back behind the icons by itself.
-          Add-Type 'using System; using System.Runtime.InteropServices; public static class Ci { [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); }'
-          Write-Host "Explorer before: $((Get-Process explorer -ErrorAction SilentlyContinue).Id) Progman: $([Ci]::FindWindow('Progman', $null))"
+          # Restart Explorer. Windows takes the wallpaper windows down with it; the app should
+          # be started again by its helper and come back behind the icons.
           Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 3
-          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Write-Host 'Starting Explorer'; Start-Process explorer.exe }
-          Start-Sleep -Seconds 15
-          Write-Host "Explorer after: $((Get-Process explorer -ErrorAction SilentlyContinue).Id) Progman: $([Ci]::FindWindow('Progman', $null))"
-          Write-Host "Electron processes after: $((Get-Process electron -ErrorAction SilentlyContinue).Count); app exited: $($p.HasExited) code: $($p.ExitCode)"
-          $reattached = ((Get-Content app-out.log) -match '\[win\] desktop: attached').Count -ge 2
-          if ($reattached) { Write-Host 'Wallpaper came back after Explorer restarted.' }
-          else { Write-Host '::warning::The wallpaper did not re-attach after Explorer restarted.' }
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+          Start-Sleep -Seconds 30
+          $cameBack = $true
+          $back = Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $p.Id }
+          if ($back) { Write-Host "The app came back after Explorer restarted (first run exited with $($p.ExitCode))." }
+          else { Write-Host '::error::The app did not come back after Explorer restarted.'; $cameBack = $false }
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\screenshot-after-explorer-restart.png")
 
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host '--- stdout ---'; Get-Content app-out.log -ErrorAction SilentlyContinue
@@ -72,13 +72,14 @@ jobs:
           if ($log -notmatch '\[win\] media helper running') { Write-Error 'The Windows media reader did not start.'; exit 1 }
           if ($log -notmatch '\[win\] desktop: attached') { Write-Error 'The wallpaper was not placed behind the desktop icons.'; exit 1 }
           Write-Host 'Media reader started and wallpaper attached to the desktop.'
+          if (-not $cameBack) { exit 1 }
 
       - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-screenshot
-          path: screenshot.png
+          path: screenshot*.png
           if-no-files-found: ignore
 
       - name: Upload logs
@@ -90,7 +91,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Package for Windows (x64 and ARM64)
-        run: npx --yes @electron/packager . "Lyric Wallpaper" --platform=win32 --arch=x64,arm64 --out=out --asar --ignore="^/dist" --ignore="^/out" --ignore="^/\.github" --ignore="\.log$" --ignore="screenshot\.png"
+        run: npx --yes @electron/packager . "Lyric Wallpaper" --platform=win32 --arch=x64,arm64 --out=out --asar --ignore="^/dist" --ignore="^/out" --ignore="^/\.github" --ignore="\.log$" --ignore="screenshot.*\.png"
 
       - name: Upload x64 build
         uses: actions/upload-artifact@v4

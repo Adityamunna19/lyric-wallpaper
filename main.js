@@ -14,7 +14,7 @@ let sourcePref = 'auto'; // 'auto' | 'ytm' | 'music' | 'spotify' | 'system' (Win
 let show = true;         // false hides the wallpaper but keeps music playing normally
 let theme = 'neon', custom = null, settingsWin = null;
 const wins = new Map(); // display id -> BrowserWindow
-let tray, quitting = false;
+let tray;
 let currentTrack = null, lastTick = null, trackKey = '';
 let trackChangedAt = 0, staleUntil = 0, hadTrack = false;
 
@@ -59,11 +59,7 @@ function createWallpaper(d) {
     if (currentTrack) w.webContents.send('np:track', currentTrack);
     if (lastTick) w.webContents.send('np:tick', lastTick);
   });
-  w.on('closed', () => {
-    if (wins.get(d.id) === w) wins.delete(d.id);
-    // Windows: if Explorer restarts, the desktop layer goes away and takes this window with it.
-    if (IS_WIN && !quitting) setTimeout(sync, 3000);
-  });
+  w.on('closed', () => { if (wins.get(d.id) === w) wins.delete(d.id); });
   wins.set(d.id, w);
 }
 
@@ -268,16 +264,10 @@ async function pollNative(kind) {
     playing: p[5] === 'playing', artwork: p[6] || null });
 }
 
-let polling = false;
+let polling = false, stopWinMedia = null;
 function startPolling() {
   if (IS_WIN) {
-    win.watchMedia(update, () => {
-      for (const [id, w] of wins) {
-        const d = screen.getAllDisplays().find(x => x.id === id);
-        if (d && !w.isDestroyed()) win.attachToDesktop(w, screen.dipToScreenRect(null, d.bounds));
-      }
-      sync();
-    });
+    stopWinMedia = win.watchMedia(update, { pid: process.pid, exe: process.execPath, args: loginArgs() });
     return;
   }
   setInterval(async () => {
@@ -480,5 +470,5 @@ if (!app.requestSingleInstanceLock()) {
     screen.on(ev, sync);
 });
 app.on('window-all-closed', e => e.preventDefault());
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { if (stopWinMedia) stopWinMedia(); });
 app.on('activate', () => { if (app.isReady()) openSettings(); });
