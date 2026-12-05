@@ -47,6 +47,16 @@ jobs:
           $bmp.Save("$PWD\screenshot.png")
 
           $alive = -not $p.HasExited
+
+          # Restart Explorer: the wallpaper should come back behind the icons by itself.
+          Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+          Start-Sleep -Seconds 15
+          $reattached = ((Get-Content app-out.log) -match '\[win\] desktop: attached').Count -ge 2
+          if ($reattached) { Write-Host 'Wallpaper came back after Explorer restarted.' }
+          else { Write-Host '::warning::The wallpaper did not re-attach after Explorer restarted.' }
+
           Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force
           Write-Host '--- stdout ---'; Get-Content app-out.log -ErrorAction SilentlyContinue
           Write-Host '--- stderr ---'; Get-Content app-err.log -ErrorAction SilentlyContinue

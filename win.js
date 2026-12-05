@@ -10,6 +10,7 @@ const psQuote = v => "'" + String(v).replace(/'/g, "''") + "'";
 // Shared WinRT setup: lets PowerShell wait on Windows' async media APIs.
 const PRELUDE = String.raw`
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -58,6 +59,7 @@ if ($s) { $null = Await ($s.${{ playpause: 'TryTogglePlayPauseAsync', next: 'Try
 
 // Re-parents a window into the desktop's WorkerW, which sits behind the desktop icons.
 const ATTACH = (hwnd, r) => String.raw`
+$ProgressPreference = 'SilentlyContinue'
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;

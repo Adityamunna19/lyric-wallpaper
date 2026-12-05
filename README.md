@@ -1,9 +1,9 @@
 # Lyric Wallpaper
 
-A live desktop wallpaper for macOS that shows the song you are playing, with its album
-colors and time-synced lyrics, on your secondary monitor, your laptop screen, or both.
-Works with the Apple Music and Spotify apps, and with YouTube Music and other web players
-in your browser.
+A live desktop wallpaper for macOS and Windows that shows the song you are playing, with
+its album colors and time-synced lyrics, on your secondary monitor, your laptop screen, or
+both. Works with the Apple Music and Spotify apps, and with YouTube Music and other web
+players in your browser. On Windows it works with any app that shows in Windows' media controls.
 
 On Android? See [Lyric Wallpaper for Android](https://github.com/Adityamunna19/lyric-wallpaper-android),
 a live wallpaper and full-screen lyrics view that works with any music app.
@@ -17,6 +17,7 @@ a live wallpaper and full-screen lyrics view that works with any music app.
 - Choose where it shows: secondary monitor only, all screens, or main screen only
 - Music from the **Apple Music** and **Spotify** desktop apps, or from **YouTube Music**,
   Spotify Web, Apple Music Web, SoundCloud, Deezer and Tidal in a Chromium browser
+- On Windows, also any other app in Windows' media controls (browsers, VLC, Media Player, ...)
 - **Auto** source: follows whatever is playing right now, or pin one source
 - Synced lyrics from [LRCLIB](https://lrclib.net), looked up automatically for each song
 - Follows play, pause, seek and skip
@@ -41,10 +42,10 @@ album art background, glowing frame, clock, and the now-playing notch.
 
 ## Requirements
 
-- macOS
+- macOS, or Windows 10 / 11 (beta)
 - [Node.js](https://nodejs.org) (LTS)
 - One of: the Apple Music app, the Spotify app, or a Chromium browser (Chrome, Arc, Brave or Edge)
-  for web players
+  for web players. On Windows, any app that shows in the media controls also works.
 
 ## Install and run
 
@@ -55,14 +56,18 @@ npm install
 npm start
 ```
 
-The settings window opens and a ♪ icon appears in the menu bar. Until music plays, the
+On Windows, Electron's program is not downloaded by `npm install`; if `npm start` says it
+is missing, run `node node_modules/electron/install.js` once.
+
+The settings window opens and a ♪ icon appears in the menu bar (on Windows, in the
+taskbar's notification area). Until music plays, the
 wallpaper shows a demo song. Close the settings window any time; the wallpaper keeps running.
 
-The ♪ menu (also on right-click of the Dock icon) lets you:
+The ♪ menu (also on right-click of the Dock icon on macOS) lets you:
 
 - open settings
 - choose which screens show the wallpaper
-- pick the music source: Auto, YouTube Music, Apple Music or Spotify
+- pick the music source: Auto, YouTube Music, Apple Music, Spotify, or on Windows Other apps
 - show or hide the lyrics wallpaper
 - open a music app
 - turn launch at login on or off, and quit
@@ -74,7 +79,11 @@ Lyric Wallpaper may control Music or Spotify. Click **OK**; that is how it reads
 current song. If you clicked Don't Allow, turn it back on in System Settings > Privacy &
 Security > Automation.
 
-**YouTube Music and other web players:**
+**On Windows:** just play a song in Spotify, Apple Music, a browser or any player that shows
+in the volume / media flyout. No permission is needed.
+
+**YouTube Music and other web players** (optional on Windows, where the browser already
+shows in the media controls):
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click **Load unpacked** and select the `extension` folder.
@@ -84,38 +93,43 @@ Security > Automation.
 ## How it works
 
 ```
-Apple Music / Spotify app --(AppleScript)-------------------.
-                                                             |-> Electron app
-Web player tab -> browser extension -> http://127.0.0.1:8765 -'     |-> album art + LRCLIB lyrics
-                                                                     |-> one desktop-level window per monitor
-                                                                     '-> settings window
+Apple Music / Spotify app ---- AppleScript (macOS) -----------.
+Any media app ---------------- Windows media controls --------+--> Electron app
+Web player tab -> extension -> http://127.0.0.1:8765 ---------'      |-> album art + LRCLIB lyrics
+                                                                      |-> one desktop-level window per monitor
+                                                                      '-> settings window
 ```
 
 - `extension/` reads the track and playback position the page publishes to the OS media
   controls, posts it to the app, and carries out play / pause / skip when the app asks.
   It only talks to your own computer.
-- `main.js` polls the Music and Spotify apps, receives the browser updates, picks the active
-  source, fetches album art and lyrics, and sends everything to each wallpaper window.
+- `main.js` polls the Music and Spotify apps on macOS, receives the browser updates, picks the
+  active source, fetches album art and lyrics, and sends everything to each wallpaper window.
   It also runs the menu bar icon, the settings and launch at login.
+- `win.js` is the Windows part: it reads Windows' media controls and places the wallpaper
+  windows behind the desktop icons, using the PowerShell built into Windows.
 - `renderer/index.html` draws the wallpaper (plain HTML, CSS and canvas),
   `renderer/settings.html` is the settings window, and `renderer/themes.js` holds the themes.
 - Settings are saved in `settings.json` in the app's data folder
-  (`~/Library/Application Support/lyric-wallpaper`).
+  (`~/Library/Application Support/lyric-wallpaper` on macOS, `%APPDATA%\lyric-wallpaper` on Windows).
+- Every push is built and smoke-tested on Windows by GitHub Actions
+  (`.github/workflows/windows.yml`); the packaged Windows app can be downloaded from each run.
 
 ## Limitations
 
 - Lyrics are timed line by line. The word-by-word highlight is estimated within each line.
 - Not every song has synced lyrics on LRCLIB.
-- The YouTube Music desktop app is not supported; use it in a browser tab.
-- macOS only for now.
+- The YouTube Music desktop app is not supported on macOS; use it in a browser tab.
+- Windows support is new and has been tested on GitHub's Windows machines, not yet on a
+  home PC. Please open an issue if something looks wrong.
 
 ## Roadmap
 
 - [x] Launch at login
 - [x] More visual styles
 - [x] Apple Music and Spotify support
+- [x] Windows support (beta)
 - [ ] Lyrics timing offset setting
-- [ ] Windows support
 
 ## Credits and notes
 
