@@ -3,6 +3,7 @@ const { app, BrowserWindow, Tray, Menu, screen, nativeImage } = require('electro
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let mode = 'secondary'; // 'secondary' | 'all' | 'primary'
@@ -139,26 +140,50 @@ function startServer() {
       req.on('data', c => { body += c; if (body.length > 20000) req.destroy(); });
       req.on('end', () => { try { onNowPlaying(JSON.parse(body)); } catch (e) {} res.writeHead(204); res.end(); });
     } else { res.writeHead(404); res.end(); }
-  }).listen(8765, '127.0.0.1');
+  }).on('error', e => console.error('Server error:', e.message)).listen(8765, '127.0.0.1');
+}
+
+// ---- Launch at login (macOS LaunchAgent; works for `npm start` and packaged builds) ----
+const agentPath = path.join(os.homedir(), 'Library', 'LaunchAgents', 'com.lyricwallpaper.app.plist');
+const xmlEsc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function loginEnabled() { return fs.existsSync(agentPath); }
+function setLogin(on) {
+  if (!on) { try { fs.unlinkSync(agentPath); } catch (e) {} return; }
+  const args = app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()];
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+    '<plist version="1.0"><dict>\n' +
+    '<key>Label</key><string>com.lyricwallpaper.app</string>\n' +
+    '<key>ProgramArguments</key><array>' + args.map(a => '<string>' + xmlEsc(a) + '</string>').join('') + '</array>\n' +
+    '<key>RunAtLoad</key><true/>\n' +
+    '<key>LimitLoadToSessionType</key><string>Aqua</string>\n' +
+    '</dict></plist>\n';
+  fs.mkdirSync(path.dirname(agentPath), { recursive: true });
+  fs.writeFileSync(agentPath, xml);
 }
 
 function buildMenu() {
   const item = (label, m) => ({ label, type: 'radio', checked: mode === m,
     click: () => { mode = m; saveMode(); sync(); } });
-  tray.setContextMenu(Menu.buildFromTemplate([
+  const menu = Menu.buildFromTemplate([
     item('Secondary monitor only', 'secondary'),
     item('All screens', 'all'),
     item('Main screen only', 'primary'),
     { type: 'separator' },
+    { label: 'Launch at login', type: 'checkbox', checked: loginEnabled(),
+      click: mi => { setLogin(mi.checked); buildMenu(); } },
     { label: 'Quit', role: 'quit' }
-  ]));
+  ]);
+  tray.setContextMenu(menu);
+  if (app.dock) app.dock.setMenu(menu); // backup: right-click the Dock icon
 }
 
-app.whenReady().then(() => {
-  if (app.dock) app.dock.hide();
+if (!app.requestSingleInstanceLock()) { app.quit(); } else app.whenReady().then(() => {
   loadMode();
-  tray = new Tray(nativeImage.createEmpty());
-  tray.setTitle('♪');
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
+  if (icon.isEmpty()) tray.setTitle('♪');
+  tray.setToolTip('Lyric Wallpaper');
   buildMenu();
   sync();
   startServer();
