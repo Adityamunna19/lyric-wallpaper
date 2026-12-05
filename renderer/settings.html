@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyric Wallpaper</title>
+<style>
+:root{--ac:#ff3ea5;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#0d0b12;color:#eee9f6;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:820px;margin:0 auto;padding:22px 22px 60px}
+h1{font-size:22px;margin:0 0 16px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin:30px 0 10px}
+.top{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;align-items:start}
+@media (max-width:700px){.top{grid-template-columns:1fr}}
+.pv{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#000;border:1px solid #2a2535}
+.pv iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
+.np{background:#16131f;border:1px solid #2a2535;border-radius:14px;padding:14px}
+#ti{font-weight:650;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ar{opacity:.65;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px}
+.pr{height:4px;border-radius:2px;background:#2a2535;margin-bottom:12px}
+.pr i{display:block;height:100%;width:0;border-radius:2px;background:var(--ac)}
+.ctl{display:flex;gap:8px;justify-content:center}
+.ctl button{width:48px;height:42px;border-radius:12px;border:1px solid #2f2a3d;background:#1f1b2b;color:#fff;font-size:17px;cursor:pointer}
+.ctl button:hover{background:#2a2540}
+#srcnote{margin-top:10px;font-size:12px;opacity:.6;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{text-align:left;background:#16131f;border:2px solid #2a2535;border-radius:14px;padding:10px;color:inherit;cursor:pointer;font:inherit}
+.card:hover{border-color:#453d5c}
+.card.sel{border-color:var(--ac)}
+.card .sw{display:block;height:46px;border-radius:9px;margin-bottom:8px}
+.card b{display:block}
+.card small{display:block;opacity:.6;font-size:12px}
+.panel{background:#16131f;border:1px solid #2a2535;border-radius:14px;padding:6px 14px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #231f30}
+.row:last-child{border-bottom:0}
+.row>span,.row>label{flex:1}
+.row small{display:block;opacity:.6;font-size:12px}
+.row em{font-style:normal;font-size:12px;opacity:.75;max-width:230px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select,input[type=color]{background:#1f1b2b;color:#fff;border:1px solid #2f2a3d;border-radius:8px;padding:6px 8px;font:inherit}
+input[type=color]{width:46px;height:32px;padding:2px}
+input[type=range]{width:180px;accent-color:var(--ac)}
+input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:16px;height:16px}
+.rb{display:flex;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>Lyric Wallpaper</h1>
+
+  <div class="top">
+    <div class="pv" id="pvbox"><iframe id="pv" src="index.html?preview=1"></iframe></div>
+    <div class="np">
+      <div id="ti">Nothing playing</div>
+      <div id="ar"></div>
+      <div class="pr"><i id="pg"></i></div>
+      <div class="ctl">
+        <button data-c="prev" title="Previous">⏮</button>
+        <button data-c="playpause" id="pp" title="Play / pause">⏯</button>
+        <button data-c="next" title="Next">⏭</button>
+      </div>
+      <div id="srcnote"></div>
+    </div>
+  </div>
+
+  <h2>Themes</h2>
+  <div class="grid" id="themes"></div>
+
+  <h2>Customize</h2>
+  <div class="panel">
+    <div class="row"><label for="f-mode">Lyric style<small>How the lyrics are shown</small></label>
+      <select id="f-mode"><option value="mix">Network + bubbles</option><option value="net">Word network</option><option value="bubbles">Chat bubbles</option><option value="focus">Focus (big line)</option></select></div>
+    <div class="row"><label for="f-adaptive">Use album colors<small>Glow and accents follow the cover art</small></label><input type="checkbox" id="f-adaptive"></div>
+    <div class="row"><label>Accent colors<small>Used when album colors are off or missing</small></label><input type="color" id="f-a"><input type="color" id="f-b"></div>
+    <div class="row"><label for="f-font">Font</label>
+      <select id="f-font"><option value="sans">Clean sans</option><option value="serif">Serif</option><option value="mono">Typewriter</option><option value="round">Rounded</option></select></div>
+    <div class="row"><label for="f-blur">Background blur</label><input type="range" id="f-blur" min="0" max="120"></div>
+    <div class="row"><label for="f-bg">Album art background</label><input type="checkbox" id="f-bg"></div>
+    <div class="row"><label for="f-frame">Glowing frame</label><input type="checkbox" id="f-frame"></div>
+    <div class="row"><label for="f-clock">Clock</label><input type="checkbox" id="f-clock"></div>
+    <div class="row"><label for="f-notch">Now-playing notch</label><input type="checkbox" id="f-notch"></div>
+  </div>
+
+  <h2>Music sources</h2>
+  <div class="panel" id="sources"></div>
+
+  <h2>Screens and startup</h2>
+  <div class="panel">
+    <div class="row"><span>Show on<small>Which monitors get the wallpaper</small></span>
+      <span class="rb"><select id="f-screens"><option value="secondary">Secondary monitor only</option><option value="all">All screens</option><option value="primary">Main screen only</option></select></span></div>
+    <div class="row"><label for="f-show">Show lyrics wallpaper<small>Turn off to just play music normally</small></label><input type="checkbox" id="f-show"></div>
+    <div class="row"><label for="f-login">Launch at login</label><input type="checkbox" id="f-login"></div>
+  </div>
+</main>
+
+<script src="themes.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+let state={theme:'neon',custom:null,source:'auto',mode:'secondary',show:true,login:false,status:{}};
+let lastTrack=null,lastTick=null;
+const pv=$('#pv');
+const post=m=>{try{pv.contentWindow.postMessage(m,'*')}catch(e){}};
+const eff=()=>resolveCfg(state.theme,state.custom);
+const send=p=>{Object.assign(state,p);if(window.bridge)bridge.set(p)};
+const pushCfg=()=>post({lwcfg:{theme:state.theme,custom:state.custom}});
+
+function setCfg(patch){
+  const c=Object.assign({},eff(),patch);
+  send({theme:'custom',custom:c});
+  refresh();pushCfg();
+}
+
+/* themes */
+function buildThemes(){
+  const g=$('#themes');g.innerHTML='';
+  const items=THEMES.map(t=>({id:t.id,name:t.name,desc:t.desc}));
+  items.push({id:'custom',name:'My custom',desc:'Your own tweaks below'});
+  items.forEach(t=>{
+    const d=document.createElement('button');
+    d.className='card';d.dataset.id=t.id;
+    const sw=document.createElement('i');sw.className='sw';
+    const b=document.createElement('b');b.textContent=t.name;
+    const s=document.createElement('small');s.textContent=t.desc;
+    d.append(sw,b,s);
+    d.onclick=()=>{
+      if(t.id==='custom')send({theme:'custom',custom:state.custom||eff()});
+      else send({theme:t.id});
+      refresh();pushCfg();
+    };
+    g.appendChild(d);
+  });
+}
+
+/* customize form */
+const F={};
+['mode','adaptive','a','b','font','blur','bg','frame','clock','notch'].forEach(k=>F[k]=$('#f-'+k));
+F.mode.onchange=()=>setCfg({mode:F.mode.value});
+F.adaptive.onchange=()=>setCfg({adaptive:F.adaptive.checked});
+F.a.oninput=()=>setCfg({a:F.a.value});
+F.b.oninput=()=>setCfg({b:F.b.value});
+F.font.onchange=()=>setCfg({font:F.font.value});
+F.blur.oninput=()=>setCfg({blur:+F.blur.value});
+F.bg.onchange=()=>setCfg({bg:F.bg.checked?'art':'dark'});
+['frame','clock','notch'].forEach(k=>F[k].onchange=()=>setCfg({[k]:F[k].checked}));
+
+/* sources */
+const SRC=[
+  ['auto','Auto','Uses whichever app is playing'],
+  ['ytm','Browser','YouTube Music, Spotify Web, Apple Music Web, SoundCloud (needs the browser extension)'],
+  ['music','Apple Music app','Reads the Music app on this Mac'],
+  ['spotify','Spotify app','Reads the Spotify app on this Mac']
+];
+function buildSources(){
+  const box=$('#sources');box.innerHTML='';
+  SRC.forEach(([id,name,desc])=>{
+    const row=document.createElement('label');row.className='row';
+    const r=document.createElement('input');r.type='radio';r.name='src';r.value=id;
+    r.onchange=()=>{send({source:id});refreshSources()};
+    const sp=document.createElement('span');
+    const b=document.createElement('b');b.textContent=name;
+    const sm=document.createElement('small');sm.textContent=desc;
+    sp.append(b,sm);
+    const em=document.createElement('em');em.id='st-'+id;
+    row.append(r,sp,em);box.appendChild(row);
+  });
+}
+const NAMES={ytm:'Browser',music:'Apple Music',spotify:'Spotify'};
+function stText(k){
+  const s=state.status||{};
+  if(k==='auto')return s.active?'Using: '+NAMES[s.active]:'Waiting for music';
+  const v=s[k];
+  return v&&v.live?(v.playing?'● Playing: ':'● Paused: ')+v.title:'○ Not detected';
+}
+function refreshSources(){
+  document.querySelectorAll('input[name=src]').forEach(r=>r.checked=r.value===state.source);
+  SRC.forEach(([id])=>{$('#st-'+id).textContent=stText(id)});
+}
+
+/* now playing + controls */
+function refreshNow(){
+  $('#ti').textContent=lastTrack?lastTrack.title:'Nothing playing';
+  $('#ar').textContent=lastTrack?lastTrack.artist:'';
+  const d=(lastTick&&lastTick.duration>0)?lastTick.duration:(lastTrack&&lastTrack.duration)||0;
+  $('#pg').style.width=(lastTick&&d?Math.min(100,lastTick.position/d*100):0)+'%';
+  $('#pp').textContent=lastTick&&lastTick.playing?'⏸':'▶';
+  const a=state.status&&state.status.active;
+  $('#srcnote').textContent=a?'Controlling '+NAMES[a]:(state.source!=='auto'?'Controlling '+NAMES[state.source]:'Play something to get started');
+}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{if(window.bridge)bridge.ctl(b.dataset.c)});
+
+/* everything else */
+function refresh(){
+  const c=eff();
+  document.querySelectorAll('.card').forEach(d=>{
+    d.classList.toggle('sel',d.dataset.id===state.theme);
+    const col=d.dataset.id==='custom'?c:(THEMES.find(t=>t.id===d.dataset.id)||{cfg:c}).cfg;
+    d.querySelector('.sw').style.background='linear-gradient(135deg,'+col.a+','+col.b+')';
+  });
+  F.mode.value=c.mode;F.adaptive.checked=!!c.adaptive;F.a.value=c.a;F.b.value=c.b;F.font.value=c.font;
+  F.blur.value=c.blur;F.bg.checked=c.bg!=='dark';F.frame.checked=!!c.frame;F.clock.checked=!!c.clock;F.notch.checked=!!c.notch;
+  document.documentElement.style.setProperty('--ac',c.adaptive?'#ff3ea5':c.a);
+  $('#f-screens').value=state.mode;$('#f-show').checked=!!state.show;$('#f-login').checked=!!state.login;
+  refreshSources();refreshNow();
+}
+$('#f-screens').onchange=e=>send({mode:e.target.value});
+$('#f-show').onchange=e=>send({show:e.target.checked});
+$('#f-login').onchange=e=>send({login:e.target.checked});
+
+/* preview scaling */
+const box=$('#pvbox');
+new ResizeObserver(()=>{pv.style.transform='scale('+(box.clientWidth/1280)+')'}).observe(box);
+pv.onload=()=>{pushCfg();if(lastTrack)post({lwtrack:lastTrack});if(lastTick)post({lwtick:lastTick})};
+
+buildThemes();buildSources();refresh();
+if(window.bridge){
+  bridge.onTrack(tr=>{lastTrack=tr;post({lwtrack:tr});refreshNow()});
+  bridge.onTick(s=>{lastTick=s;post({lwtick:s});refreshNow()});
+  bridge.onCfg(c=>{state.theme=c.theme;state.custom=c.custom;refresh();pushCfg()});
+  bridge.onStatus(s=>{state.status=s;refreshSources();refreshNow()});
+  bridge.onState(s=>{Object.assign(state,s);if(s.track)lastTrack=s.track;if(s.tick)lastTick=s.tick;refresh();pushCfg()});
+  bridge.getState().then(s=>{Object.assign(state,s);lastTrack=s.track;lastTick=s.tick;refresh();pushCfg()});
+}
+</script>
+</body>
+</html>

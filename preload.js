@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const on = ch => cb => ipcRenderer.on(ch, (_e, v) => cb(v));
 contextBridge.exposeInMainWorld('bridge', {
-  onTrack: cb => ipcRenderer.on('np:track', (_e, v) => cb(v)),
-  onTick: cb => ipcRenderer.on('np:tick', (_e, v) => cb(v))
+  onTrack: on('np:track'),
+  onTick: on('np:tick'),
+  onCfg: on('cfg'),
+  onStatus: on('status'),
+  onState: on('state'),
+  getState: () => ipcRenderer.invoke('get-state'),
+  set: patch => ipcRenderer.send('set', patch),
+  ctl: cmd => ipcRenderer.send('ctl', cmd)
 });
