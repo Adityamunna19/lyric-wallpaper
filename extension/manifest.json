@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Lyric Wallpaper Bridge",
+  "version": "0.1.0",
+  "description": "Sends the YouTube Music track you are playing to the Lyric Wallpaper app on this computer.",
+  "host_permissions": ["http://127.0.0.1:8765/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://music.youtube.com/*"], "js": ["content_main.js"], "world": "MAIN", "run_at": "document_idle" },
+    { "matches": ["https://music.youtube.com/*"], "js": ["content_iso.js"], "run_at": "document_idle" }
+  ]
+}

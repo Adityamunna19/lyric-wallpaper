@@ -1,0 +1,13 @@
+{
+  "name": "lyric-wallpaper",
+  "version": "0.1.0",
+  "description": "Live desktop wallpaper that shows now-playing music and lyrics",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
