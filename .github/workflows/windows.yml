@@ -23,7 +23,9 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: |
+          npm ci
+          node node_modules/electron/install.js
 
       - name: Smoke test (start the app, take a screenshot)
         shell: pwsh
